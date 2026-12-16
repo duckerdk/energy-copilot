@@ -4,7 +4,7 @@ Integracja Home Assistant do ekonomicznego sterowania magazynem energii i falown
 
 **Aktualna wersja:** [manifest.json](custom_components/energy_copilot/manifest.json) · **Instalacja HACS:** [GitHub Releases](https://github.com/duckerdk/energy-copilot/releases) · **Wymagany Home Assistant:** 2026.10 lub nowszy (obsługa zmiany formatu prognozy PV w HA 2026.11).
 
-**Ostatnia wersja oznaczona jako stabilna przez użytkownika: [`v2.0.3`](https://github.com/duckerdk/energy-copilot/releases/tag/v2.0.3) (06.11.2026).** To stały, bezterminowy punkt przywracania, wyłączony z rotacji wydań. Zachować bez zmian GitHub Release, tag `v2.0.3`, wszystkie trzy aktywa i archiwalną gałąź [`stable/v2.0.3`](https://github.com/duckerdk/energy-copilot/tree/stable/v2.0.3). Nowsze wydania nie są automatycznie oznaczane jako stabilne bez osobnej decyzji użytkownika.
+**Zatwierdzony punkt przywracania:** [stabilne wydanie i zasady retencji](requirements/REQUIREMENTS.md#stabilne-wydanie-i-bezterminowa-retencja--decyzja-użytkownika-06112026).
 
 ## Instalacja
 
@@ -13,31 +13,27 @@ Integracja Home Assistant do ekonomicznego sterowania magazynem energii i falown
 3. W **Energy Co-Pilot → Konfiguruj** wybierz `dry_run` (symulacja) albo świadomie aktywuj `automatic` (sterowanie). **Automatic control ARM / STOP** pozwala zatrzymać zapisy.
 4. Po aktualizacji sprawdź w pobranej diagnostyce `installed_version`, `installed_build.tag` i `installed_build.integrity`. Dla oficjalnej paczki oczekiwane jest `payload_matches_build_info`.
 
-Do cofnięcia aktualizacji wybierz wcześniejszą dostępną wersję w HACS, uruchom ponownie HA i zweryfikuj tag. Repozytorium zachowuje **bieżące wydanie i pięć poprzednich oraz zawsze `v2.0.3`, nawet gdy wypadnie poza to okno**. Nie usuwać ani nie przenosić jego taga, GitHub Release, aktywów ani gałęzi `stable/v2.0.3`. Ręczne kopiowanie folderu integracji nie zapewnia metadanych pochodzenia paczki.
+Do cofnięcia aktualizacji wybierz wcześniejszą dostępną wersję w HACS, uruchom ponownie HA i zweryfikuj tag. Ręczne kopiowanie folderu integracji nie zapewnia metadanych pochodzenia paczki.
 
-## Jak działa
+## Jak działa i źródła danych
 
-- **`monitor`:** tylko odczyt; **`dry_run`:** planowanie bez poleceń do falownika; **`automatic`:** sterowanie po aktywacji.
-- **SOC 20–100%**, rozdzielczość nastaw TOU 1%. W okresach wysokich cen dostępna jest cała energetycznie dopuszczalna moc rozładowania, bez sztucznego dawkowania.
-- Wykonawca może zmieniać **sześć slotów TOU**, Grid Charge i Solar Sell. **Eksport baterii pozostaje zabroniony**, a `Load First` nie jest zmieniane. Eksport nadwyżki PV może być włączony od ceny sprzedaży **0,40 DKK/kWh**.
-- Integracja **nie odczytuje ani nie zapisuje maksymalnego prądu rozładowania**. Prądy ładowania mogą być regulowane tylko dla **przesunięcia lub rozciągnięcia ładowania w czasie**; planowany SOC ani prognoza mocy nie służą do dławienia PV.
-- Model zużycia domu używa **45 dni** historii (z większą wagą ostatnich 7/14 dni). Planer rozpatruje pełny wspólny horyzont, niepewność PV i zużycia oraz wartość energii pozostałej po horyzoncie.
-- Nastawy potwierdzane są odczytem encji HA; niepewne zapisy podlegają procedurze odzyskiwania na podstawie nowego planu. **Stan encji HA nie potwierdza fizycznego przepływu energii.**
+Zasady trybów, ekonomii, SOC, sterowania i bezpieczeństwa: [REQUIREMENTS](requirements/REQUIREMENTS.md), [OPTIMIZATION](requirements/OPTIMIZATION.md) i [EXECUTION](requirements/EXECUTION.md). Aktualna lista encji, jednostki oraz zasady normalizacji: [HA_CONTRACT](requirements/HA_CONTRACT.md).
 
-Zatwierdzone zasady i bezpieczeństwo opisują [REQUIREMENTS](requirements/REQUIREMENTS.md), [OPTIMIZATION](requirements/OPTIMIZATION.md) i [EXECUTION](requirements/EXECUTION.md).
+## Mapa funkcjonalna kodu
 
-## Źródła danych
-
-| Rola | Encja |
+| Obszar | Źródła |
 | --- | --- |
-| PV (jedyne źródło) | `sensor.pv_sum` |
-| Sieć (+ import, − eksport) | `sensor.sun12k_total_grid_power` |
-| Bateria (+ rozładowanie, − ładowanie) | `sensor.sun12k_battery_output_power` |
-| Zużycie domu (bilans pochodny) | `sensor.home_energy_consumption` |
-| SOC | `sensor.sun12k_battery_capacity` |
-| Ceny zakupu / sprzedaży DKK/kWh | `sensor.energi_data_service` / `sensor.energi_data_spotpris` |
+| Integracja i encje HA | `custom_components/energy_copilot/__init__.py`, `config_flow.py`, `sensor.py`, `switch.py` (w tym samym katalogu) |
+| Koordynacja, dane bieżące i wejścia planera | `coordinator.py`, `live_measurements.py`, `planning_inputs.py`, `planning_preview.py` |
+| Planowanie i ekonomia | `planner.py`, `horizon_optimizer.py`, `continuous_optimizer.py`, `economic_policy.py`, `robust_strategy.py`, `pv_headroom.py` |
+| Prognozy i jakość danych | `load_forecast.py`, `load_statistics.py`, `forecast_history.py`, `forecast_quality.py`, `forecast_accuracy.py`, `history.py`, `home_quality.py`, `recorder_reconstruction.py`, `solar.py`, `quality.py` |
+| Sterowanie i TOU | `dynamic_controller.py`, `deye_commands.py`, `tou_projection.py` |
+| Diagnostyka, replay i oszczędności | `diagnostics.py`, `replay.py`, `decision_journal.py`, `actual_saving.py`, `audit_economics.py` |
+| Modele, walidacja i parametry | `models.py`, `validation.py`, `const.py`, `manifest.json`, `build_info.py` |
+| Planner Lab | `tools/planner_lab/` |
+| Testy i wydanie | `tests/`, `scripts/build_release.py`, `.github/workflows/` |
 
-Nieprawidłowych lub brakujących danych nie należy zamieniać na zera. `sensor.pv_sum` zastępuje sumowanie PV1/PV2. Pełny kontrakt: [HA_CONTRACT](requirements/HA_CONTRACT.md).
+Pliki modułów bez pełnej ścieżki są w `custom_components/energy_copilot/`. Szczegółowy indeks symboli i importów: [CODE_MAP.json](CODE_MAP.json).
 
 ## Planner Lab i Replay HA
 
